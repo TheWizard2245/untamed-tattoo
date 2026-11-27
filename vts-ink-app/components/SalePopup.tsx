@@ -68,7 +68,7 @@ function markSeen(c: PublicCampaign) {
 }
 
 /** Shows the first live sale (if any) as a pop-up on the public site. */
-export default function SalePopup({ campaigns }: { campaigns: PublicCampaign[] }) {
+export default function SalePopup() {
   const path = usePathname();
   const [current, setCurrent] = useState<PublicCampaign | null>(null);
   const closeRef = useRef<HTMLDivElement>(null);
@@ -76,13 +76,24 @@ export default function SalePopup({ campaigns }: { campaigns: PublicCampaign[] }
 
   useEffect(() => {
     if (onAdmin) return;
-    const pick = campaigns.find((c) => inWindow(c) && !alreadySeen(c));
-    if (!pick) return;
-    const t = window.setTimeout(() => {
-      setCurrent(pick);
-      markSeen(pick);
-    }, Math.max(0, pick.delaySeconds) * 1000);
-    return () => window.clearTimeout(t);
+    let t: number | undefined;
+    let cancelled = false;
+    fetch("/api/sale")
+      .then((r) => (r.ok ? r.json() : { campaigns: [] }))
+      .then(({ campaigns }: { campaigns: PublicCampaign[] }) => {
+        if (cancelled) return;
+        const pick = campaigns.find((c) => inWindow(c) && !alreadySeen(c));
+        if (!pick) return;
+        t = window.setTimeout(() => {
+          setCurrent(pick);
+          markSeen(pick);
+        }, Math.max(0, pick.delaySeconds) * 1000);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
     // Only decide once per page load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

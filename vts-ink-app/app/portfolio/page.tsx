@@ -6,6 +6,9 @@ import { getContent } from "@/lib/content";
 export const metadata: Metadata = { title: "Portfolio" };
 
 // Photos are managed from the owner dashboard (/admin/portfolio).
+// Refresh at least every 30s so dashboard changes show up on their own.
+export const revalidate = 30;
+
 export default async function PortfolioPage() {
   const { portfolio, profile } = await getContent();
   const pieces = portfolio.filter((p) => !p.hidden).map(({ id, url, thumbUrl, alt }) => ({ id, url, thumbUrl, alt }));

@@ -11,7 +11,7 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { del, get, put } from "@vercel/blob";
-import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import type { Campaign, PortfolioItem, Profile, SiteContent } from "./content-types";
 
 export const CONTENT_TAG = "site-content";
@@ -75,8 +75,33 @@ export async function readContentFresh(): Promise<SiteContent> {
   return normalize(JSON.parse(text));
 }
 
-/** Cached read for public pages; refreshed instantly whenever the owner saves. */
-export const getContent = unstable_cache(readContentFresh, [CONTENT_TAG], { tags: [CONTENT_TAG] });
+/** The public store's CDN address, worked out from its store ID. */
+function publicBaseUrl(): string | null {
+  const id =
+    process.env.BLOB_STORE_ID ??
+    // vercel_blob_rw_<storeId>_<secret>
+    process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3];
+  if (!id) return null;
+  return `https://${id.replace(/^store_/, "").toLowerCase()}.public.blob.vercel-storage.com`;
+}
+
+/**
+ * Read for public pages and the sale pop-up. Goes through the Blob CDN (free,
+ * no storage operations used) and is at most about a minute behind a save.
+ */
+export async function getContent(): Promise<SiteContent> {
+  const base = usingBlob() ? publicBaseUrl() : null;
+  if (!base) return readContentFresh();
+  try {
+    const res = await fetch(`${base}/${CONTENT_PATH}`, { next: { revalidate: 30, tags: [CONTENT_TAG] } });
+    if (res.status === 404) return defaultContent();
+    if (!res.ok) throw new Error(String(res.status));
+    return normalize(await res.json());
+  } catch (e) {
+    console.error("[content] CDN read failed, reading from storage", e);
+    return readContentFresh();
+  }
+}
 
 async function writeContent(content: SiteContent) {
   content.updatedAt = new Date().toISOString();

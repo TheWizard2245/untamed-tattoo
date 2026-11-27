@@ -3,6 +3,9 @@ import Link from "next/link";
 import { site } from "@/lib/config";
 import { getContent } from "@/lib/content";
 
+// Refresh at least every 30s so dashboard changes show up on their own.
+export const revalidate = 30;
+
 export default async function Home() {
   const { profile } = await getContent();
   return (
