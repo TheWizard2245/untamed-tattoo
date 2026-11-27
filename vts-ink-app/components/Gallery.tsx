@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export default function Gallery({ pieces }: { pieces: string[] }) {
+export type Piece = { id: string; url: string; thumbUrl: string; alt: string };
+
+export default function Gallery({ pieces, artist = "Ben" }: { pieces: Piece[]; artist?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
@@ -34,9 +36,9 @@ export default function Gallery({ pieces }: { pieces: string[] }) {
   return (
     <>
       <div className="gallery">
-        {pieces.map((file, i) => (
+        {pieces.map((p, i) => (
           <button
-            key={file}
+            key={p.id}
             type="button"
             aria-label={`View tattoo ${i + 1} of ${count}`}
             onClick={(e) => {
@@ -45,7 +47,7 @@ export default function Gallery({ pieces }: { pieces: string[] }) {
             }}
           >
             {/* Plain img: masonry needs each photo's natural height */}
-            <img src={`/images/thumbs/${file}`} alt={`Tattoo by Ben, piece ${i + 1}`} loading="lazy" />
+            <img src={p.thumbUrl} alt={p.alt || `Tattoo by ${artist}, piece ${i + 1}`} loading="lazy" />
           </button>
         ))}
       </div>
@@ -65,7 +67,7 @@ export default function Gallery({ pieces }: { pieces: string[] }) {
             touchX.current = null;
           }}
         >
-          <img src={`/images/portfolio/${pieces[open]}`} alt={`Tattoo by Ben, piece ${open + 1}`} />
+          <img src={pieces[open].url} alt={pieces[open].alt || `Tattoo by ${artist}, piece ${open + 1}`} />
           <button ref={closeBtn} className="lb-btn lb-close" aria-label="Close" onClick={close}>&times;</button>
           <button className="lb-btn lb-prev" aria-label="Previous" onClick={() => show(open - 1)}>&larr;</button>
           <button className="lb-btn lb-next" aria-label="Next" onClick={() => show(open + 1)}>&rarr;</button>

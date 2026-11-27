@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { site } from "@/lib/config";
+import { getContent } from "@/lib/content";
 
-export default function Home() {
+export default async function Home() {
+  const { profile } = await getContent();
   return (
     <>
       {/* Logo centerpiece */}
@@ -29,13 +31,13 @@ export default function Home() {
       <section className="artist" id="artist">
         <div className="artist-inner">
           <figure className="sticker">
-            <span className="label">ARTIST // 01</span>
-            <Image src="/images/ben.jpg" alt="Ben, tattoo artist at VTS INK" width={750} height={1000} sizes="(max-width: 760px) 340px, 400px" />
-            <figcaption>BEN</figcaption>
+            {profile.label && <span className="label">{profile.label}</span>}
+            <Image src={profile.photoUrl} alt={`${profile.name}, tattoo artist at VTS INK`} width={750} height={1000} sizes="(max-width: 760px) 340px, 400px" />
+            <figcaption>{profile.name.toUpperCase()}</figcaption>
           </figure>
           <div className="artist-copy">
-            <h2>BEN</h2>
-            <p className="kicker">VTS INK &middot; CUSTOM TATTOOS</p>
+            <h2>{profile.name.toUpperCase()}</h2>
+            {profile.kicker && <p className="kicker">{profile.kicker}</p>}
             <a className="shop-loc" href={site.mapUrl} target="_blank" rel="noopener">
               <span className="pin" aria-hidden="true">&#9673;</span>
               <span>
@@ -44,7 +46,9 @@ export default function Home() {
                 {site.address}
               </span>
             </a>
-            <p>Every piece is drawn for you and only you. Have a look through the work, then lock in your spot.</p>
+            {profile.bio.split(/(?:\r?\n){2,}/).map((para, i) => (
+              <p key={i}>{para}</p>
+            ))}
             <Link className="btn btn-ghost" href="/portfolio">
               <span>VIEW PORTFOLIO &rarr;</span>
             </Link>

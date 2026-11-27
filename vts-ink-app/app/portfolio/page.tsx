@@ -1,21 +1,14 @@
-import { readdir } from "node:fs/promises";
-import path from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Gallery from "@/components/Gallery";
+import { getContent } from "@/lib/content";
 
 export const metadata: Metadata = { title: "Portfolio" };
 
-// Every image in public/images/portfolio shows up here (thumbnail of the same
-// name in public/images/thumbs). Add or remove photos, then rebuild.
-async function listPieces() {
-  const dir = path.join(process.cwd(), "public", "images", "portfolio");
-  const files = await readdir(dir);
-  return files.filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
-}
-
+// Photos are managed from the owner dashboard (/admin/portfolio).
 export default async function PortfolioPage() {
-  const pieces = await listPieces();
+  const { portfolio, profile } = await getContent();
+  const pieces = portfolio.filter((p) => !p.hidden).map(({ id, url, thumbUrl, alt }) => ({ id, url, thumbUrl, alt }));
   return (
     <>
       <header className="page-head">
@@ -23,7 +16,7 @@ export default async function PortfolioPage() {
         <p>Tap any piece to see it full size.</p>
       </header>
 
-      <Gallery pieces={pieces} />
+      <Gallery pieces={pieces} artist={profile.name} />
 
       <div className="portfolio-cta">
         <Link className="btn btn-mega" href="/book">

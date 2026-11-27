@@ -1,9 +1,11 @@
-// POST /api/book — receives a finished booking, re-checks it, and emails it
-// to Ben (with photos + signature attached) through Resend.
+// POST /api/book — receives a finished booking, re-checks it, saves it to the
+// owner dashboard (/admin), and emails it to Ben (photos + signature attached)
+// through Resend. Succeeds if at least one of the two works.
 import { NextResponse } from "next/server";
 import { site } from "@/lib/config";
 import { emptyAnswers, summarize, validateAll, YN, type Answers, type Section } from "@/lib/booking";
 import { longDate, startOfToday } from "@/lib/dates";
+import { bookingsStorageReady, newBookingId, saveBooking, saveBookingFile, type Booking } from "@/lib/bookings-store";
 
 export const runtime = "nodejs";
 
@@ -36,7 +38,7 @@ function coerce(raw: unknown): Answers {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function emailHtml(sections: Section[], name: string) {
+function emailHtml(sections: Section[], name: string, dashboardUrl: string) {
   const blocks = sections.map((sec) => `
     <h2 style="font:700 15px Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#4d7d00;margin:26px 0 8px;border-bottom:2px solid #b6ff1a;padding-bottom:4px">${esc(sec.title)}</h2>
     <table style="border-collapse:collapse;width:100%;font:14px Arial,sans-serif">
@@ -45,6 +47,7 @@ function emailHtml(sections: Section[], name: string) {
   return `<div style="max-width:640px;margin:0 auto;padding:20px">
     <div style="background:#060807;color:#b6ff1a;font:900 20px Arial,sans-serif;letter-spacing:3px;padding:16px 20px">VTS//INK &mdash; NEW BOOKING REQUEST</div>
     <p style="font:15px Arial,sans-serif;color:#111">${esc(name)} sent a booking request. Their signature, area photos, and reference images are attached. Hit reply to answer them directly.</p>
+    ${dashboardUrl ? `<p style="font:15px Arial,sans-serif"><a href="${esc(dashboardUrl)}" style="color:#4d7d00;font-weight:700">Open this booking in the dashboard &rarr;</a></p>` : ""}
     ${blocks}
   </div>`;
 }
@@ -73,6 +76,31 @@ export async function POST(req: Request) {
   const name = `${answers.firstName} ${answers.lastName}`.trim();
   const sections = summarize(answers, { areaFiles: area.map((f) => f.name), refFiles: refs.map((f) => f.name), signedOn: longDate(startOfToday()) });
 
+  // ---- 1. Save to the dashboard ----
+  const id = newBookingId();
+  let saved = false;
+  if (bookingsStorageReady()) {
+    try {
+      const now = new Date().toISOString();
+      const booking: Booking = {
+        id, createdAt: now, updatedAt: now, source: "website", status: "new", answers,
+        files: {
+          area: await Promise.all(area.map((f, i) => saveBookingFile(id, "area", i, f))),
+          refs: await Promise.all(refs.map((f, i) => saveBookingFile(id, "reference", i, f))),
+          signature: signature ? await saveBookingFile(id, "signature", 0, signature) : null,
+        },
+        appointment: null, deposit: { paid: false, amount: "" }, notes: "", gcalEventId: "", gcalError: "", emailed: false,
+      };
+      await saveBooking(booking);
+      saved = true;
+    } catch (e) {
+      console.error("[book] couldn't save booking to dashboard", e);
+    }
+  }
+  const origin = new URL(req.url).origin;
+  const dashboardUrl = saved ? `${origin}/admin/bookings/${id}` : "";
+
+  // ---- 2. Email ----
   const attach = async (f: File, prefix: string, i: number) => ({
     filename: `${prefix}-${i + 1}-${f.name.replace(/[^\w.-]+/g, "_")}`,
     content: Buffer.from(await f.arrayBuffer()).toString("base64"),
@@ -95,6 +123,7 @@ export async function POST(req: Request) {
         `\n  Attachments: ${attachments.map((a) => a.filename).join(", ")}\n`);
       return NextResponse.json({ ok: true, dev: true });
     }
+    if (saved) return NextResponse.json({ ok: true });
     return NextResponse.json({ ok: false, error: "Booking email isn't set up yet. Please contact the shop directly." }, { status: 503 });
   }
 
@@ -106,12 +135,13 @@ export async function POST(req: Request) {
       to: to.split(",").map((s) => s.trim()),
       reply_to: answers.email,
       subject: `VTS INK booking request: ${name}`,
-      html: emailHtml(sections, name),
+      html: emailHtml(sections, name, dashboardUrl),
       attachments,
     }),
   });
   if (!res.ok) {
     console.error("[book] Resend error", res.status, await res.text().catch(() => ""));
+    if (saved) return NextResponse.json({ ok: true });
     return NextResponse.json({ ok: false, error: "The booking couldn't be emailed. Please try again in a minute." }, { status: 502 });
   }
   return NextResponse.json({ ok: true });

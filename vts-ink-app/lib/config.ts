@@ -12,6 +12,9 @@ export const site = {
   instagram: "", // e.g. "https://instagram.com/vtsink" — hidden when empty
 
   // ---------- Calendar ----------
+  timeZone: "America/New_York", // used for Google Calendar events
+  defaultSessionMins: 180, // starting length for a new appointment in the dashboard
+  defaultStartTime: "12:00",
   workDays: [2, 3, 4, 5, 6], // 0 = Sun ... 6 = Sat
   bookingWindowDays: 120,
   minNoticeDays: 3,

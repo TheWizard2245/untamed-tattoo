@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Exo_2, Orbitron, Rajdhani, Share_Tech_Mono } from "next/font/google";
 import Topbar from "@/components/Topbar";
 import Footer from "@/components/Footer";
+import SalePopup from "@/components/SalePopup";
+import { getContent } from "@/lib/content";
+import type { PublicCampaign } from "@/lib/content-types";
 import "./globals.css";
 
 const orbitron = Orbitron({ subsets: ["latin"], weight: ["500", "700", "900"], variable: "--font-orbitron" });
@@ -30,7 +33,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { campaigns } = await getContent();
+  // Only switched-on sales go to the browser; the date window is checked there,
+  // in the visitor's own time zone.
+  const live: PublicCampaign[] = campaigns
+    .filter((c) => c.active)
+    .map(({ id, offer, headline, message, imageUrl, ctaLabel, ctaHref, startsOn, endsOn, frequency, delaySeconds, updatedAt }) => ({
+      id, offer, headline, message, imageUrl, ctaLabel, ctaHref, startsOn, endsOn, frequency, delaySeconds, updatedAt,
+    }));
   return (
     <html lang="en" className={`${orbitron.variable} ${rajdhani.variable} ${exo.variable} ${mono.variable}`}>
       <body>
@@ -38,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Topbar />
         <main>{children}</main>
         <Footer />
+        <SalePopup campaigns={live} />
       </body>
     </html>
   );
